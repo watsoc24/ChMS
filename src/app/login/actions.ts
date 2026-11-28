@@ -31,6 +31,7 @@ async function verifyCode(prev: LoginState, form: FormData): Promise<LoginState>
   const sb = await supabaseServer();
   const { error } = await sb.auth.verifyOtp({ email: prev.email, token, type: 'email' });
   if (error) return { ...prev, msg: 'That code did not work. It may have expired; send a new link.', err: true };
+  await sb.rpc('record_activity', { kind: 'sign_in' });
   redirect('/');
 }
 

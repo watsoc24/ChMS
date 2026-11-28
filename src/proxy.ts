@@ -18,7 +18,9 @@ export async function proxy(request: NextRequest) {
   });
   const { data: { user } } = await sb.auth.getUser();
   const p = request.nextUrl.pathname;
-  const open = p.startsWith('/login') || p.startsWith('/auth');
+  // /api/digest is called by Vercel's scheduler (no user); it checks its own secret.
+  // /api/digest/test checks for a signed-in admin itself.
+  const open = p.startsWith('/login') || p.startsWith('/auth') || p.startsWith('/api/digest');
   if (!user && !open) {
     const url = request.nextUrl.clone();
     url.pathname = '/login';

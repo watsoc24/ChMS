@@ -18,7 +18,7 @@ export type PersonRow = {
 };
 export type StepRow = {
   id: string; person_id: string; type_id: string; source_id: string | null; owner_id: string | null;
-  status: Status; is_primary: boolean; ask: string; due_on: string | null; created_at: string;
+  status: Status; is_primary: boolean; ask: string; due_on: string | null; created_at: string; log_seconds?: number | null;
 };
 export type EventRow = { id: number; next_step_id: string; from_status: Status | null; to_status: Status; changed_at: string; changed_by: string | null };
 export type TouchRow = {
@@ -26,11 +26,14 @@ export type TouchRow = {
   note: string; touched_on: string; created_at: string; created_by: string | null;
 };
 export type NoteRow = { person_id: string; body: string };
+export type Settings = { pilot_start: string; weekly_email: boolean; time_zone: string };
+export type ActivityRow = { id: number; email: string; kind: 'sign_in' | 'open'; at: string };
 export type FeedbackRow = { id: string; screen: string; note: string; created_by: string | null; created_at: string };
 
 export type Raw = {
   team: Team[]; staff: Staff[]; types: ListItem[]; sources: ListItem[]; households: HouseholdRow[];
   people: PersonRow[]; notes: NoteRow[]; steps: StepRow[]; events: EventRow[]; touches: TouchRow[]; feedback: FeedbackRow[];
+  settings: Settings[]; activity: ActivityRow[];
 };
 
 export type LogEntry = { st: Status; d: string; from: Status | null };
@@ -44,7 +47,8 @@ const z = (n: number) => String(n).padStart(2, '0');
 export const ymd = (d: Date) => d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
 export const today = () => ymd(new Date());
 export const addDays = (s: string, n: number) => { const d = new Date(s + 'T12:00'); d.setDate(d.getDate() + n); return ymd(d); };
-export const daysSince = (s: string | null) => s ? Math.round((+new Date(today() + 'T12:00') - +new Date(s + 'T12:00')) / 864e5) : null;
+export const daysBetween = (a: string, b: string) => Math.round((+new Date(b + 'T12:00') - +new Date(a + 'T12:00')) / 864e5);
+export const daysSince = (s: string | null, t = today()) => s ? daysBetween(s, t) : null;
 export const fmtD = (s: string | null | undefined) => {
   if (!s) return '';
   const d = new Date(s + 'T12:00');
@@ -71,8 +75,13 @@ export const TLBL = { due: 'Touch due', never: 'Never contacted', stale: '30+ da
 export type TouchState = keyof typeof TLBL;
 export const DELETE_PHRASE = 'DELETE ALL PILOT DATA';
 
-/** New due date when a step moves into a status. */
-export const dueFor = (st: Status) => { const q = stOf(st); return q.days ? addDays(today(), q.days) : null; };
+/**
+ * Bonefish date rules: moving a step into a status sets its follow-up date.
+ * Engage +3 days (make the ask), Set +7 (follow up on the ask),
+ * Land +30 (30-day check). Landed and Lost have no follow-up.
+ */
+export const dueFor = (st: Status, from = today()) => { const q = stOf(st); return q.days ? addDays(from, q.days) : null; };
+export const isOverdue = (s: { status: Status; due_on: string | null }, t = today()) => live(s) && !!s.due_on && s.due_on < t;
 
 // ---------- assembling ----------
 export function assemble(r: Raw): Data {
@@ -118,11 +127,10 @@ export const live = (s: { status: Status }) => s.status !== 'done' && s.status !
 export const owner = (m: PersonRow, s: StepRow) => s.owner_id || m.shepherd_id || '';
 export const since = (s: Step) => s.log.length ? daysSince(s.log[s.log.length - 1].d) : null;
 export const reached = (s: Step, st: Status) => (s.log.find(x => x.st === st) || { d: '' }).d;
-export function touchState(h: HouseholdRow): TouchState {
-  const t = today();
+export function touchState(h: Pick<HouseholdRow, 'next_touch_on' | 'last_touch_on'>, t = today()): TouchState {
   if (h.next_touch_on && h.next_touch_on <= t) return 'due';
   if (!h.last_touch_on) return 'never';
-  if ((daysSince(h.last_touch_on) ?? 0) > 30) return 'stale';
+  if ((daysSince(h.last_touch_on, t) ?? 0) > 30) return 'stale';
   return 'ok';
 }
 export type PStep = { h: Household; m: Person; s: Step };
@@ -133,11 +141,63 @@ export const memberLine = (h: Household) =>
 export const hit = (s: string | null | undefined, q: string) => String(s || '').toLowerCase().includes(q);
 export const matchH = (h: Household, q: string) => !q || hit(h.name, q) || h.members.some(m => hit(fullName(m) + ' ' + (m.email || ''), q));
 
-/** Horizon's fiscal year runs July–June. */
-export function fiscalQuarter() {
-  const n = new Date(), m = n.getMonth(), y = n.getFullYear(), fy = m >= 6 ? y : y - 1, q = Math.floor(((m + 6) % 12) / 3) + 1;
-  return { start: ymd(new Date(fy, 6 + (q - 1) * 3, 1)), label: `Q${q} FY${z((fy + 1) % 100)}` };
+/** Horizon's fiscal year runs July–June. FY27 = July 2026 – June 2027; Q1 = Jul–Sep. */
+export type Quarter = { start: string; end: string; label: string; q: number; fy: number };
+export function quarterOf(day: string): Quarter {
+  const n = new Date(day + 'T12:00'), m = n.getMonth(), y = n.getFullYear(), fy = m >= 6 ? y : y - 1, q = Math.floor(((m + 6) % 12) / 3) + 1;
+  const start = ymd(new Date(fy, 6 + (q - 1) * 3, 1)), end = ymd(new Date(fy, 6 + q * 3, 0));
+  return { start, end, q, fy: fy + 1, label: `Q${q} FY${z((fy + 1) % 100)}` };
+}
+export const fiscalQuarter = (t = today()) => quarterOf(t);
+/** The four quarters of the fiscal year containing `t`. */
+export function fiscalYearQuarters(t = today()): Quarter[] {
+  const fy = quarterOf(t).fy;
+  return [0, 1, 2, 3].map(i => quarterOf(ymd(new Date(fy - 1, 6 + 3 * i, 1))));
 }
 
 export const csvCell = (v: unknown) => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 export const toCSV = (rows: unknown[][]) => rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+
+/** Date the specific ask was made (first move into Set or beyond). */
+export const askedOn = (s: Step) => (s.log.find(x => x.st === 'set' || x.st === 'land' || x.st === 'done') || { d: '' }).d;
+export const startedOn = (s: Step) => (s.log[0] || { d: s.created_at.slice(0, 10) }).d;
+/** Status of a step at the end of a given day, from its history. */
+export function statusOn(s: Step, day: string): Status | null {
+  let st: Status | null = null;
+  for (const e of s.log) { if (e.d <= day) st = e.st; else break; }
+  return st;
+}
+export const median = (xs: number[]) => {
+  if (!xs.length) return null;
+  const a = [...xs].sort((p, q) => p - q), m = Math.floor(a.length / 2);
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+};
+
+/** Pilot scorecard, counted from the pilot start date to `t`. */
+export function scorecard(steps: Step[], pilotStart: string, t = today()) {
+  const started = steps.filter(s => startedOn(s) >= pilotStart && startedOn(s) <= t);
+  // 1) % of interests with a specific ask within 7 days (only interests at least 7 days old, or already asked)
+  const askElig = started.filter(s => daysBetween(startedOn(s), t) >= 7 || askedOn(s));
+  const askIn7 = askElig.filter(s => askedOn(s) && daysBetween(startedOn(s), askedOn(s)) <= 7);
+  // 2) % of asks landed at 30 days: asks made 30+ days ago that are now Landed
+  const asks = steps.filter(s => askedOn(s) && askedOn(s) >= pilotStart);
+  const asks30 = asks.filter(s => daysBetween(askedOn(s), t) >= 30);
+  const landed30 = asks30.filter(s => s.status === 'done');
+  const taking30 = asks30.filter(s => s.status === 'land' || s.status === 'done');
+  // 3) where steps were lost
+  const lostFrom: Record<string, number> = {};
+  for (const s of steps) {
+    const e = [...s.log].reverse().find(l => l.st === 'lost');
+    if (s.status === 'lost' && e && e.d >= pilotStart) { const k = stOf(e.from).name; lostFrom[k] = (lostFrom[k] || 0) + 1; }
+  }
+  // 4) median time to log interest
+  const secs = started.map(s => s.log_seconds).filter((x): x is number => typeof x === 'number');
+  return {
+    interests: started.length,
+    askIn7: { n: askIn7.length, of: askElig.length },
+    landed30: { n: landed30.length, taking: taking30.length, of: asks30.length },
+    lostFrom,
+    medianLogSeconds: median(secs), logTimed: secs.length,
+  };
+}
+export const pct = (a: number, b: number) => b ? Math.round(100 * a / b) + '%' : '—';

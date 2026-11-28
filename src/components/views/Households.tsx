@@ -6,7 +6,7 @@ import { Options, useSheet } from '../ui';
 import { SVCS, TLBL, live, matchH, nameOf, plural, touchState } from '@/lib/model';
 
 export default function Households() {
-  const { d, f, setF, run, viewer } = useStore();
+  const { d, f, setF, run, me } = useStore();
   const { open } = useSheet();
   const [lim, setLim] = useState(60);
   if (!d) return <p className="empty">Opening the register…</p>;
@@ -14,7 +14,7 @@ export default function Households() {
   const add = async () => {
     let id = '';
     const good = await run(async sb => {
-      const { data } = await ok(sb.from('households').insert({ name: 'New household', rm_id: rms.some(t => t.id === viewer) ? viewer : null }).select('id').single());
+      const { data } = await ok(sb.from('households').insert({ name: 'New household', rm_id: rms.some(t => t.id === me.teamId) ? me.teamId : null }).select('id').single());
       id = (data as { id: string }).id;
     });
     if (good && id) open(id);

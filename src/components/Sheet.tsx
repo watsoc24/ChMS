@@ -27,7 +27,7 @@ export default function Sheet() {
 }
 
 function HouseholdSheet({ h, close }: { h: Household; close: () => void }) {
-  const { d, run, me, viewer } = useStore();
+  const { d, run, me } = useStore();
   const ask = useAsk();
   if (!d) return null;
   const team = d.team, rms = team.filter(t => t.is_rm), sheps = team.filter(t => t.is_shepherd);
@@ -72,7 +72,7 @@ function HouseholdSheet({ h, close }: { h: Household; close: () => void }) {
     const addStep = (form: HTMLFormElement) => {
       const type_id = (form.elements.namedItem('type') as HTMLSelectElement).value;
       if (!type_id) return;
-      const mine = viewer || me.teamId;
+      const mine = me.teamId;
       run(sb => ok(sb.from('next_steps').insert({
         person_id: m.id, type_id, status: 'engage', due_on: addDays(today(), 3),
         owner_id: m.shepherd_id ? null : (mine || null),
@@ -156,7 +156,7 @@ function HouseholdSheet({ h, close }: { h: Household; close: () => void }) {
         <div className="grid2">
           <label className="fld"><span>Type</span><select name="type" defaultValue="Call"><Options list={TOUCH.map(x => [x, x])} /></select></label>
           <label className="fld"><span>With</span><select name="who"><Options list={h.members.map(m => [m.id, fullName(m)])} blank="Whole household" /></select></label>
-          <label className="fld"><span>By</span><select name="by" defaultValue={viewer || me.teamId || h.rm_id || ''}><Options list={teamOpts(team, null, team)} blank="Not recorded" /></select></label>
+          <label className="fld"><span>By</span><select name="by" defaultValue={me.teamId || h.rm_id || ''}><Options list={teamOpts(team, null, team)} blank="Not recorded" /></select></label>
           <label className="fld"><span>Next touch</span><select name="nx" defaultValue="30"><Options list={[['7', 'In a week'], ['14', 'In two weeks'], ['30', 'In a month'], ['90', 'In three months']]} blank="Leave as is" /></select></label>
           <label className="fld wide"><span>What happened, prayer needs, follow-ups</span><textarea name="note" /></label>
         </div>

@@ -28,6 +28,7 @@ const TABLES: [keyof Raw, string, string][] = [
   ['sources', 'sources', 'sort_order'], ['households', 'households', 'created_at'], ['people', 'people', 'created_at'],
   ['notes', 'shepherd_notes', 'person_id'], ['steps', 'next_steps', 'created_at'], ['events', 'step_events', 'id'],
   ['touches', 'touches', 'created_at'], ['feedback', 'feedback', 'created_at'],
+  ['settings', 'app_settings', 'id'], ['activity', 'activity', 'id'],
 ];
 
 async function fetchAll(sb: SupabaseClient, table: string, order: string) {
@@ -80,11 +81,12 @@ export function StoreProvider({ me, children }: { me: Me; children: React.ReactN
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch; state is set after the network returns
     reload();
+    sb.rpc('record_activity', { kind: 'open' }).then(() => {}, () => {}); // pilot usage stats (deduped hourly)
     const onVis = () => { if (document.visibilityState === 'visible') reload(); };
     document.addEventListener('visibilitychange', onVis);
     const t = setInterval(() => { if (document.visibilityState === 'visible') reload(); }, 60000);
     return () => { document.removeEventListener('visibilitychange', onVis); clearInterval(t); };
-  }, [reload]);
+  }, [reload, sb]);
 
   const run = useCallback<Ctx['run']>(async (fn, opt) => {
     pending.current++;

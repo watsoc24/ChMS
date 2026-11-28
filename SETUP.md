@@ -29,8 +29,11 @@ Ask Claude: *"Open a pull request to main"*, then in the GitHub app open it and 
 1. In GitHub, open `supabase/migrations/0001_init.sql` → tap **Raw** → select all → copy.
 2. In Supabase: left menu → **SQL Editor** → **New query** → paste → **Run**.
    You should see "Success. No rows returned."
-3. Do the same with `supabase/seed.sql` (fake sample data: 40 made-up households).
-4. New query. Paste this, **replace the email with yours**, and Run:
+3. Do the same with `supabase/migrations/0002_pilot_features.sql`.
+   (Already set up from the first build? Just run this one file. It's safe alongside your existing data.)
+4. Optional, for practice: do the same with `supabase/seed.sql` (fake sample data: 40 made-up households).
+   You can remove it later with one button.
+5. New query. Paste this, **replace the email with yours**, and Run:
 
    ```sql
    insert into allowed_staff (email, role) values ('you@yourchurch.org', 'admin');
@@ -119,10 +122,28 @@ Then in Supabase → **Authentication → Rate Limits**, raise **emails per hour
    - **Staff access**: add each staff member's email, choose Staff or Admin, and link them to their
      team name so "my follow-ups" opens to them.
 
+## Step 11: Turn on the Monday email
+
+1. Supabase → **SQL Editor** → New query → paste and Run:
+   ```sql
+   select value from private.secrets where name = 'cron';
+   ```
+   Copy the long code it shows.
+2. Vercel → your project → **Settings → Environment Variables**, add:
+   - `CRON_SECRET` = that long code
+   - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`: the same four values you typed into
+     Supabase in Step 9 (for Gmail: `smtp.gmail.com`, `587`, the address, the app password)
+   - `EMAIL_FROM` = `Next Step <the same address>`
+3. Vercel → **Deployments** → the top one → **⋯ → Redeploy** (new settings only apply after a redeploy).
+4. In the app: **Admin → Pilot settings → Email me my weekly list now**. If it arrives, Monday's
+   email will too. It goes out every Monday between 7:00 and 7:59 a.m. Central (Vercel's free plan
+   only promises the hour). Turn it off with the switch on the same panel.
+
 ## During the pilot
 
-- Only **fake sample data** until the import step (Prompt 4). Please don't type real congregant
-  details in yet.
+- Set **Admin → Pilot settings → Pilot start date** to day one, so the scorecard counts from there.
+- Bring in real people with **Admin → Import from Fellowship One** (see PILOT-CHECKLIST.md), then
+  tap **Remove sample data**.
 - **Export weekly** (Admin → Export all data). The free Supabase plan is not a backup plan.
 - Free Supabase projects **pause after a week with no activity**. Daily use keeps it awake. If it
   pauses, open the project in Supabase and tap **Restore**.

@@ -12,5 +12,6 @@ export async function GET(req: NextRequest) {
   let ok = false;
   if (token_hash && type) ok = !(await sb.auth.verifyOtp({ token_hash, type })).error;
   else if (code) ok = !(await sb.auth.exchangeCodeForSession(code)).error;
+  if (ok) await sb.rpc('record_activity', { kind: 'sign_in' });
   return NextResponse.redirect(here(req, ok ? '/' : '/login?e=link'));
 }

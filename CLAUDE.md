@@ -34,7 +34,8 @@ screen-for-screen. When in doubt, match the prototype.
 
 ## Screens (tabs)
 
-Today · Next steps (board) · Households · Insights · Admin (admin only).
+Today (staff: their own list; admins can switch to any person or whole church) · Next steps (board) ·
+Households · Insights (pilot scorecard + July–June standard view; usage and feedback admin-only) · Admin (admin only).
 The household sheet slides in over any tab and is addressed by `?h=<household id>`.
 Header shows a **Pilot** label, a **Feedback** button (also inside the household sheet) and Sign out.
 
@@ -45,16 +46,27 @@ Header shows a **Pilot** label, a **Feedback** button (also inside the household
   `node_modules/next/dist/docs/` before using an unfamiliar API.
 - **Supabase**: Postgres, Auth (email magic link + 6-digit code), row-level security.
   Browser and server use the **publishable** key only. There is **no secret/service key** in the app.
-- **Vercel** for hosting. Env vars: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-  (optional `NEXT_PUBLIC_SITE_URL`). See `.env.example`.
+  The weekly email job authenticates to the database with `CRON_SECRET`, which must equal the token
+  stored in `private.secrets` (a schema the API can't see); `weekly_digest()` / `claim_digest_run()` check it.
+- **Vercel** for hosting and the Monday email (`vercel.json` crons at 12:00 and 13:00 UTC Monday; the
+  handler only sends during 7 a.m. America/Chicago, so DST is handled; Hobby crons fire anywhere in the hour).
+- Env vars (see `.env.example`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
+  `CRON_SECRET`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`, optional `NEXT_PUBLIC_SITE_URL`.
 
 ## Code map
 
-- `supabase/migrations/0001_init.sql`: all tables, triggers, functions, RLS. Paste-able into the SQL Editor.
+- `supabase/migrations/0001_init.sql`: core tables, triggers, functions, RLS. Paste-able into the SQL Editor.
+- `supabase/migrations/0002_pilot_features.sql`: `app_settings` (pilot start, weekly email on/off, time zone),
+  `activity` (sign-ins/app opens), `next_steps.log_seconds`, `import_f1()`, `delete_sample_data()`, weekly email functions.
+- `supabase/tests/rls_check.sql`: walks every public table as signed-out and non-allowed users (`npm run test:rls`).
 - `supabase/seed.sql`: **fake** sample data only (40 households). Idempotent.
 - `supabase/templates/magic_link.html`: sign-in email (link + code). Used for "Magic Link" and "Confirm signup".
 - `supabase/config.jsonc`: local Supabase only (hook + templates wired for local testing).
-- `src/lib/model.ts`: types and pure helpers ported from the prototype (statuses, touch state, fiscal quarter, CSV).
+- `src/lib/model.ts`: types and pure helpers (status date rules `dueFor`, touch state, fiscal quarters, scorecard, CSV).
+- `src/lib/f1.ts`: Fellowship One CSV parsing, column matching, grouping, preview payload.
+- `src/lib/digest.ts`: weekly email content + Monday 7 a.m. Central rule. `src/lib/mailer.ts`: SMTP via nodemailer.
+- `src/components/LogInterest.tsx`: fast logging form. `src/components/Import.tsx`: admin F1 import.
+- `src/app/api/digest/route.ts` (scheduler) and `src/app/api/digest/test/route.ts` (admin "email me now").
 - `src/components/Store.tsx`: loads every table client-side (pilot is small), `run()` for writes with optimistic patching + reload.
 - `src/components/views/*`: one file per tab. `Sheet.tsx`: household sheet. `Shell.tsx`: header, tabs, feedback.
 - `src/app/(app)/layout.tsx`: server gate (signed in **and** on `allowed_staff`, else signed out).
@@ -93,21 +105,24 @@ Header shows a **Pilot** label, a **Feedback** button (also inside the household
 
 ## Data policy
 
-**Fake sample data only** until the owner imports real data in **Prompt 4** (Fellowship One CSV import,
-modeled on the prototype's importer). Do not ask for, paste or seed real names before then.
+Only the owner imports real data, through Admin → Import. Never paste, seed or commit real names.
+Test fixtures (`tests/fixtures/`) and seed data must stay obviously fake.
 
 ## Working conventions
 
 - Schema changes: add a new numbered file in `supabase/migrations/` (never edit an applied one) and
   tell the owner exactly what to paste into the SQL Editor.
 - Keep copy plain and pastoral, as in the prototype. Keep tap targets ≥44px and test at 390px wide.
-- Check before handing off: `npx tsc --noEmit`, `npx eslint src`, `npm run build`.
+- Check before handing off: `npm test` (unit), `npx tsc --noEmit`, `npx eslint src tests`, `npm run build`,
+  and with local Supabase running: `npm run test:rls` and `npm run test:e2e` (iPhone-sized, see the file header).
+- Date rules live only in `dueFor()` (Engage +3, Set +7, Land +30); keep tests in `tests/model.test.ts` in step.
 - Local end-to-end testing: `npx supabase start` (Docker) applies the migration and seed; sign-in
   emails land in Mailpit at http://127.0.0.1:54324. Insert a test admin into `allowed_staff` first.
 - Develop on the session branch; the owner deploys from `main` via Vercel.
 
 ## Roadmap
 
-1. Foundation (this build): schema, RLS, auth, all prototype screens, pilot safeguards, sample data.
-2. Prompts 2–3: per the owner.
-3. Prompt 4: Fellowship One CSV import of real households (then delete the sample data).
+1. Foundation: schema, RLS, auth, all prototype screens, pilot safeguards, sample data. (done)
+2. Next steps, board, Today, Log interest, household page, F1 import, Insights scorecard, weekly email,
+   pilot-readiness review. (done) See `PILOT-CHECKLIST.md`.
+3. Real data: admin imports the pilot CSV, then removes the sample households.

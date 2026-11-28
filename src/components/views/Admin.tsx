@@ -2,15 +2,29 @@
 import { useState } from 'react';
 import { ok, patchRow, useStore } from '../Store';
 import { Options, TextIn, useAsk } from '../ui';
-import { DELETE_PHRASE, allSteps, catColor, type ListItem, type Raw } from '@/lib/model';
+import { DELETE_PHRASE, allSteps, catColor, type ListItem, type Raw, type Settings } from '@/lib/model';
+import Import from '../Import';
 
 export default function Admin() {
   const { d, me, run, setNote } = useStore();
   const ask = useAsk();
   const [phrase, setPhrase] = useState('');
   const [wiping, setWiping] = useState(false);
+  const [testing, setTesting] = useState(false);
   if (!d) return <p className="empty">Opening the register…</p>;
   if (me.role !== 'admin') return <p className="empty">Admin only.</p>;
+  const settings = d.settings[0];
+  const samples = d.list.filter(h => h.is_sample).length;
+  const saveSettings = (f: Partial<Settings>) => run(sb => ok(sb.from('app_settings').update({ ...f, updated_at: new Date().toISOString() }).eq('id', true)),
+    { optimistic: r => ({ ...r, settings: r.settings.map(x => ({ ...x, ...f })) }) });
+  async function sendTest() {
+    setTesting(true);
+    try {
+      const res = await fetch('/api/digest/test', { method: 'POST' });
+      setNote(res.ok ? 'Sent. Check your inbox.' : 'Not sent: ' + (await res.text()));
+    } catch { setNote('Not sent: network problem.'); }
+    setTesting(false);
+  }
   const X = allSteps(d);
 
   const addStaff = (F: FormData) => {
@@ -31,6 +45,20 @@ export default function Admin() {
   };
 
   return <>
+    <section className="panel">
+      <h3>Pilot settings</h3>
+      <div className="grid2">
+        <label className="fld"><span>Pilot start date (the Insights scorecard counts from here)</span>
+          <input type="date" defaultValue={settings?.pilot_start || ''} key={settings?.pilot_start}
+            onChange={e => e.target.value && saveSettings({ pilot_start: e.target.value })} /></label>
+        <div className="fld"><span>Monday 7 a.m. email (Central) to each staff member</span>
+          <label className="tog"><input type="checkbox" checked={!!settings?.weekly_email} onChange={e => saveSettings({ weekly_email: e.target.checked })} /> {settings?.weekly_email ? 'On' : 'Off'}</label></div>
+      </div>
+      <p className="row" style={{ marginTop: 8 }}>
+        <button className="btn" disabled={testing} onClick={sendTest}>{testing ? 'Sending…' : 'Email me my weekly list now'}</button>
+        <span className="sub">Sends only to you, so you can check it.</span></p>
+    </section>
+
     <section className="panel">
       <h3>Staff access</h3>
       <p>Only these emails can sign in. Admins also see this page, the feedback inbox, export and delete. Link each login to their name on the team so &quot;my follow-ups&quot; opens to them.</p>
@@ -90,7 +118,10 @@ export default function Admin() {
 
     <section className="panel">
       <h3>Import from Fellowship One</h3>
-      <p>Coming in a later build step. Until then the register holds sample data only. Please don&apos;t type real congregant details in during testing.</p>
+      <p>Export people from Fellowship One as a CSV, one row per person, and choose it here. People are grouped into households by Household ID. Re-importing matches on the F1 IDs and updates contact details only. It never changes relationship managers, shepherds, next steps, notes or touches.</p>
+      <Import />
+      {samples > 0 && <p style={{ marginTop: 14 }}><button className="btn" onClick={() => ask(`Remove the ${samples} fake sample households and everything attached to them? Imported households are not affected.`,
+        () => run(async sb => { const r = await ok(sb.rpc('delete_sample_data')); setNote(`Removed ${r.data} sample households.`); }), 'Remove sample data')}>Remove sample data ({samples} households)</button></p>}
     </section>
 
     <section className="panel">

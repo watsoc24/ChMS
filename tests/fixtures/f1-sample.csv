@@ -1,0 +1,9 @@
+Household ID,Individual ID,Household Position,First Name,Goes By,Last Name,Birth Date,Status,Email,Mobile Phone,Home Phone,Address,City,State,Zip
+F900,9001,Head,Robert,Bob,Testerson,3/4/1970,Member,bob.t@example.com,555-0900,555-0999,9 Fake St,Springfield,IL,62701
+F900,9002,Spouse,Alice,,Testerson,05/06/1972,Member,alice.t@example.com,555-0901,,9 Fake St,Springfield,IL,62701
+F900,9003,Child,Timmy,,Testerson,1/2/2015,Attender,,,,9 Fake St,Springfield,IL,62701
+F901,9011,Head,Carla,,Mockley,,Regular Attender,carla.m@example.com,555-0911,,12 Pretend Ave,Springfield,IL,62702
+F902,9021,Head,Dorian,,Placeholder,,Inactive Member,,,,,,,
+F903,9031,Head,Edna,,Fakewell,,Deceased,,,,,,,
+F904,9041,Head,Fritz,,Notreal,,Moved Away,,,,,,,
+F905,9051,Head,Gina,,Sampleton,8/9/1988,Visitor,gina.s@example.com,555-0951,,77 Example Rd,Riverton,IL,62703
